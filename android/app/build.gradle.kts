@@ -14,6 +14,19 @@ val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
+if (System.getenv("REQUIRE_RELEASE_SIGNING") == "true") {
+    require(keystorePropertiesFile.exists()) {
+        "Release signing is required in CI: android/key.properties is missing."
+    }
+    for (key in listOf("keyAlias", "keyPassword", "storeFile", "storePassword")) {
+        require(!keystoreProperties.getProperty(key).isNullOrBlank()) {
+            "Release signing property is missing: $key"
+        }
+    }
+    require(rootProject.file(keystoreProperties.getProperty("storeFile")).isFile) {
+        "The release upload keystore does not exist."
+    }
+}
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")

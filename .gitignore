@@ -33,6 +33,11 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# CI publishing credentials must never enter the public repository.
+play-service-account*.json
+gha-creds-*.json
+upload-keystore.*
+
 # Symbolication related
 app.*.symbols
 
