@@ -1,7 +1,7 @@
 # Closed-testing delivery
 
 Pushes to `feature/project_setup` run checks, build a signed AAB, and upload only
-to the existing closed-testing `alpha` track for `com.apps.knowyourexpenses`.
+to the closed-testing `alpha-sequential` track for `com.apps.knowyourexpenses`.
 Production promotion is always manual in Play Console; promote the tested AAB
 instead of rebuilding it. The uploader must not have production-release access.
 
@@ -11,7 +11,7 @@ instead of rebuilding it. The uploader must not have production-release access.
    `know-your-expenses-35923`.
 2. `play-closed-testing@know-your-expenses-35923.iam.gserviceaccount.com` has no
    Google Cloud project roles. Play Console grants it read access and test release
-   access for `com.apps.knowyourexpenses`. The workflow targets `alpha`.
+   access for `com.apps.knowyourexpenses`. The workflow targets `alpha-sequential`.
 3. In the dedicated service account's **Keys** tab, create a JSON key. Put it in the
    [GitHub environment](https://github.com/Aryan0288/know_your_transactions/settings/environments/29000836327/edit) secret
    `PLAY_SERVICE_ACCOUNT_JSON`. Never commit it, print it, or upload it as an artifact.
@@ -56,7 +56,7 @@ code allowed to run in this environment can use its secrets.
   committed code. Current local UI/assets/test changes are not automatically staged.
 - Ensure all bundled Manrope fonts and category assets referenced by pubspec/tests
   are committed. Verify Firebase Android config matches this app.
-- Ensure the alpha tester list and countries are configured in Play Console.
+- Ensure the tester lists and countries are configured for `alpha-sequential`.
 - Confirm no conflicting pending Play edits/releases or managed-publishing holds.
 - Run `node --test tools/ci/prepare-release.test.cjs` and Flutter tests.
 - Push the reviewed workflow and intended code. First upload needs real credentials;
@@ -83,6 +83,6 @@ check Play Console before distributing the update to testers.
 
 ## Status
 
-The publishing account, Play permissions, environment branch rule, signing
-certificate, and first Alpha upload are verified. Check the individual release
-run and the Alpha track for the status of each new build.
+The publishing account, Play permissions, environment branch rule, and signing
+certificate are verified. Check the individual release run and the
+`alpha-sequential` track for the status of each build.

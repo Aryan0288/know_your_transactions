@@ -56,7 +56,7 @@ function prepare(env = process.env, root = process.cwd()) {
   fs.writeFileSync(path.join(root, 'android/key.properties'),
     Object.entries(properties).map(([key, value]) => `${key}=${property(value)}`).join('\n') + '\n', { mode: 0o600 });
   fs.appendFileSync(env.GITHUB_ENV, `VERSION_CODE=${code}\nRELEASE_NAME=${name} (${code})\n`);
-  console.log(`Prepared signed release ${name} (${code}) for closed testing alpha.`);
+  console.log(`Prepared signing for closed-testing release ${name} (${code}).`);
 }
 
 if (require.main === module) {

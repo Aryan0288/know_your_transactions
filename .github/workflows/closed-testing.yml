@@ -79,20 +79,20 @@ jobs:
             build/app/outputs/bundle/release/app-release.aab
             build/app/outputs/mapping/release/mapping.txt
 
-      - name: Upload only to closed testing alpha
+      - name: Upload only to closed testing alpha-sequential
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
         with:
           serviceAccountJson: ${{ runner.temp }}/play-service-account.json
           packageName: com.apps.knowyourexpenses
           releaseFiles: build/app/outputs/bundle/release/app-release.aab
-          track: alpha
+          tracks: alpha-sequential
           status: completed
           releaseName: ${{ env.RELEASE_NAME }}
           mappingFile: build/app/outputs/mapping/release/mapping.txt
 
       - name: Summarize testing release
         run: |
-          printf '### Closed testing upload\n- Track: `alpha`\n- Version code: `%s`\n- Commit: `%s`\n\nProduction promotion is manual in Play Console. Google review and managed publishing can delay tester availability.\n' "$VERSION_CODE" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf '### Closed testing upload\n- Track: `alpha-sequential`\n- Version code: `%s`\n- Commit: `%s`\n\nProduction promotion is manual in Play Console. Google review and managed publishing can delay tester availability.\n' "$VERSION_CODE" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove temporary signing and publishing credentials
         if: always()

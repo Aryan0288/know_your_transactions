@@ -49,9 +49,10 @@ test('prepares signing without including credentials in public outputs', () => {
 
 test('release workflow cannot target production or untrusted pull requests', () => {
   const workflow = fs.readFileSync(path.join(__dirname, '../../.github/workflows/closed-testing.yml'), 'utf8');
-  assert.match(workflow, /track: alpha\n/);
+  const trackInputs = Array.from(workflow.matchAll(/^\s+tracks?:\s*(.+)$/gm), match => match[0].trim());
+  assert.deepEqual(trackInputs, ['tracks: alpha-sequential']);
   assert.doesNotMatch(workflow, /--build-number\b/);
-  assert.doesNotMatch(workflow, /track: production|pull_request_target|pull_request:/);
+  assert.doesNotMatch(workflow, /pull_request_target|pull_request:/);
   assert.match(workflow, /environment: closed-testing/);
   assert.match(workflow, /persist-credentials: false/);
   for (const use of workflow.matchAll(/uses: ([^\n]+)/g)) assert.match(use[1], /@[a-f0-9]{40}( |$)/);
