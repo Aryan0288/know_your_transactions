@@ -1,16 +1,17 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const epoch = Date.UTC(2020, 0, 1);
-
-function versionCode(now = Date.now()) {
-  // Time-based codes survive workflow recreation and reruns. Publishing jobs are
-  // serialized, so each build advances without committing pubspec.yaml changes.
-  const value = Math.floor((now - epoch) / 1000);
-  if (!Number.isInteger(value) || value <= 11 || value > 2100000000) {
-    throw new Error('Generated Android version code is outside the allowed range.');
+function releaseVersion(manifest) {
+  const match = manifest.match(/^version:[ \t]*([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)\+([1-9][0-9]*)[ \t]*\r?$/m);
+  if (!match) {
+    throw new Error('pubspec.yaml must define a version and positive build number, for example 1.0.13+13.');
   }
-  return value;
+  const [, name, buildNumber] = match;
+  const code = Number(buildNumber);
+  if (!Number.isSafeInteger(code) || code > 2_100_000_000) {
+    throw new Error('Android build number in pubspec.yaml exceeds the Google Play limit.');
+  }
+  return { name, code };
 }
 
 function property(value) {
@@ -43,9 +44,7 @@ function prepare(env = process.env, root = process.cwd()) {
   const keystore = Buffer.from(encoded, 'base64');
   if (keystore.length < 32) throw new Error('Upload keystore is empty or incomplete.');
   const manifest = fs.readFileSync(path.join(root, 'pubspec.yaml'), 'utf8');
-  const version = manifest.match(/^version:\s*([0-9A-Za-z.+-]+)\s*$/m)?.[1]?.split('+')[0];
-  if (!version) throw new Error('pubspec.yaml must contain a valid version.');
-  const code = versionCode();
+  const { name, code } = releaseVersion(manifest);
   fs.mkdirSync(env.RUNNER_TEMP, { recursive: true });
   const storeFile = path.join(env.RUNNER_TEMP, 'upload-keystore.jks');
   fs.writeFileSync(storeFile, keystore, { mode: 0o600 });
@@ -56,12 +55,12 @@ function prepare(env = process.env, root = process.cwd()) {
   };
   fs.writeFileSync(path.join(root, 'android/key.properties'),
     Object.entries(properties).map(([key, value]) => `${key}=${property(value)}`).join('\n') + '\n', { mode: 0o600 });
-  fs.appendFileSync(env.GITHUB_ENV, `VERSION_CODE=${code}\nRELEASE_NAME=${version} (${code})\n`);
-  console.log(`Prepared signed release ${version} (${code}) for closed testing alpha.`);
+  fs.appendFileSync(env.GITHUB_ENV, `VERSION_CODE=${code}\nRELEASE_NAME=${name} (${code})\n`);
+  console.log(`Prepared signed release ${name} (${code}) for closed testing alpha.`);
 }
 
 if (require.main === module) {
   try { prepare(); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }
-module.exports = { versionCode, property, prepare };
+module.exports = { releaseVersion, property, prepare };

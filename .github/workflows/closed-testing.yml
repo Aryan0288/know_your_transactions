@@ -67,7 +67,7 @@ jobs:
 
       - name: Build signed app bundle
         # Saved categories and transactions can reference Material icons by code point.
-        run: flutter build appbundle --release --no-pub --no-tree-shake-icons --build-number="$VERSION_CODE"
+        run: flutter build appbundle --release --no-pub --no-tree-shake-icons
 
       - name: Keep signed bundle and mapping
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

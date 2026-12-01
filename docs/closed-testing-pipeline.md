@@ -64,11 +64,11 @@ code allowed to run in this environment can use its secrets.
 
 ## Versions and checks
 
-`versionName` comes from pubspec.yaml. Increment it for user-facing releases.
-`versionCode` is generated from seconds since 2020-01-01 UTC, above the observed
-production code 11, without editing pubspec.yaml. Release jobs are serialized.
-If manually uploaded builds have higher codes, adjust the generation strategy
-before enabling the pipeline. Never reuse an already uploaded code.
+Both Android version values come from `pubspec.yaml`. For example,
+`version: 1.0.13+13` builds version name `1.0.13` and version code `13`.
+Increment the build number before each new upload and confirm that the number
+is unused in Play Console. After a successful upload, promote that same bundle
+manually when ready for production. Release jobs are serialized.
 
 Flutter is pinned to the locally installed 3.44.0, Java to 17; actions use immutable
 commit pins. The analyzer blocks errors, and reports existing warnings/info without
@@ -83,6 +83,6 @@ check Play Console before distributing the update to testers.
 
 ## Status
 
-The publishing account, Play permissions, environment branch rule, and upload
-certificate are verified. GitHub secrets, the workflow push, and the first real
-upload are pending.
+The publishing account, Play permissions, environment branch rule, signing
+certificate, and first Alpha upload are verified. Check the individual release
+run and the Alpha track for the status of each new build.
