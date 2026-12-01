@@ -158,6 +158,15 @@ class SmsParserService {
   }
 
   static bool _isSpamOrNonFinancial(String lower) {
+    // A renewal reminder quotes the SIP amount even when no installment was paid.
+    if (RegExp(r'\bsip\b').hasMatch(lower) &&
+        RegExp(r'\b(?:expires?|expiring|expiry)\b').hasMatch(lower) &&
+        RegExp(r'\brenew(?:al)?\b').hasMatch(lower) &&
+        !RegExp(r'\b(?:debited|paid|processed|executed|deducted|credited|allotted|purchased|successful(?:ly)?)\b')
+            .hasMatch(lower)) {
+      return true;
+    }
+
     // 0. Receipt Exemption: If this is an explicit completed recharge/payment receipt with a Txn ID or Ref, do not flag as spam!
     final bool isCompletedReceipt = (lower.contains('recharge successful') ||
             lower.contains('payment successful') ||

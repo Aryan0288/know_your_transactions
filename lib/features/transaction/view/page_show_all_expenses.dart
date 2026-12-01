@@ -1,5 +1,5 @@
+import 'package:know_your_expenses/features/transaction/view/widgets/category_icon.dart';
 import 'dart:async';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -29,7 +29,8 @@ const _kGreen = Color(0xFF429690);
 const _kDeepGreen = Color(0xFF1A5C5A);
 
 class ShowAllExpensesPage extends ConsumerStatefulWidget {
-  const ShowAllExpensesPage({super.key});
+  final CategoryModel? categoryFilter;
+  const ShowAllExpensesPage({super.key, this.categoryFilter});
 
   @override
   ConsumerState<ShowAllExpensesPage> createState() =>
@@ -101,6 +102,7 @@ class _ShowAllExpensesPageState extends ConsumerState<ShowAllExpensesPage>
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.categoryFilter != null) return;
       ref.read(pendingSmsListProvider.notifier).reloadFromPrefs();
       ref.read(pendingSmsListProvider.notifier).performStartupSilentSync();
     });
@@ -109,6 +111,10 @@ class _ShowAllExpensesPageState extends ConsumerState<ShowAllExpensesPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      if (widget.categoryFilter != null) {
+        ref.invalidate(categoryUsageProvider(widget.categoryFilter!));
+        return;
+      }
       ref.read(pendingSmsListProvider.notifier).reloadFromPrefs();
       ref.read(pendingSmsListProvider.notifier).performStartupSilentSync();
     }
@@ -131,6 +137,9 @@ class _ShowAllExpensesPageState extends ConsumerState<ShowAllExpensesPage>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.categoryFilter case final category?) {
+      return _CategoryHistory(category: category);
+    }
     return CommonScaffold(
       backgroundColor: const Color(0xFFF4F7F6),
       bottomNavigationBar: const ClosableBannerAd(),
@@ -578,6 +587,65 @@ class _ShowAllExpensesPageState extends ConsumerState<ShowAllExpensesPage>
 }
 
 // ─── Animated Header ─────────────────────────────────────────────────────────
+class _CategoryHistory extends ConsumerWidget {
+  final CategoryModel category;
+  const _CategoryHistory({required this.category});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final latest = ref.watch(allCategoryDefinitionsProvider).where((item) =>
+        item.id == category.id && item.groupId == category.groupId).firstOrNull ?? category;
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F7F6),
+      appBar: AppBar(title: Text('${latest.name} transactions'),
+          backgroundColor: const Color(0xFF2E8B57), foregroundColor: Colors.white),
+      body: ref.watch(categoryUsageProvider(category)).when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, stack) => Center(child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Could not verify category transactions. Check your connection and access, then try again.',
+                textAlign: TextAlign.center),
+            TextButton(onPressed: () => ref.invalidate(categoryUsageProvider(category)),
+                child: const Text('Retry')),
+          ]),
+        )),
+        data: (rows) => rows.isEmpty
+            ? Center(child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.check_circle_outline, size: 48, color: Color(0xFF2E8B57)),
+                  const SizedBox(height: 16),
+                  const Text('No transactions in this category', textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                  FilledButton(onPressed: () => Navigator.pop(context),
+                      child: const Text('Back to categories')),
+                ]),
+              ))
+            : RefreshIndicator(
+                onRefresh: () async {
+                  ref.invalidate(categoryUsageProvider(category));
+                  await ref.read(categoryUsageProvider(category).future);
+                },
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  children: [
+                    Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                        child: Text('${rows.length} ${rows.length == 1 ? 'transaction' : 'transactions'} · All time')),
+                    for (final row in rows)
+                      _TransactionTile(
+                        transaction: resolveTransactionCategory(row, ref.watch(allCategoryDefinitionsProvider)),
+                        onDetailClosed: () => ref.invalidate(categoryUsageProvider(category)),
+                      ),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+}
+
 class _AnimatedHeader extends ConsumerWidget {
   final Animation<Offset> greetingSlide;
   final Animation<double> greetingOpacity;
@@ -993,14 +1061,15 @@ class _AnimatedTransactionTileState extends State<_AnimatedTransactionTile>
 // ─── Transaction Tile ─────────────────────────────────────────────────────────
 class _TransactionTile extends ConsumerWidget {
   final TransactionModel transaction;
+  final VoidCallback? onDetailClosed;
 
-  const _TransactionTile({required this.transaction});
+  const _TransactionTile({required this.transaction, this.onDetailClosed});
 
   String _limitChars(String text, int max) =>
       text.length <= max ? text : '${text.substring(0, max)}...';
 
-  void _showDetail(BuildContext context) {
-    showGeneralDialog(
+  Future<void> _showDetail(BuildContext context) async {
+    await showGeneralDialog(
       context: context,
       barrierDismissible: true,
       barrierLabel: '',
@@ -1018,13 +1087,14 @@ class _TransactionTile extends ConsumerWidget {
         );
       },
     );
+    if (context.mounted) onDetailClosed?.call();
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final userGroupsAsync = ref.watch(userGroupsStreamProvider);
     final groups = userGroupsAsync.value ?? [];
-    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    final currentUserId = ref.watch(firebaseAuthProvider).currentUser?.uid;
 
     GroupModel? targetGroup;
     for (final g in groups) {
@@ -1076,10 +1146,12 @@ class _TransactionTile extends ConsumerWidget {
                     color: transaction.color.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Icon(
-                    transaction.icon,
+                  child: CategoryIcon(
+                    categoryId: transaction.categoryId,
+                    iconKey: transaction.iconKey,
+                    fallback: transaction.icon,
                     color: transaction.color,
-                    size: 22,
+                    size: 30,
                   ),
                 ),
                 const SizedBox(width: 14),

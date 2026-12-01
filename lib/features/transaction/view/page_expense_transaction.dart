@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'widgets/home_navigation_icon.dart';
 import 'package:know_your_expenses/features/login_signup/auth_helper.dart';
 import 'package:know_your_expenses/features/home/view_model/view_model_home.dart';
 import 'package:know_your_expenses/features/login_signup/view/page_sign_in.dart';
@@ -33,12 +34,14 @@ class _NavItem {
   final IconData icon;
   final IconData activeIcon;
   final String label;
+  final Widget Function(bool selected, Color color)? iconBuilder;
 
   const _NavItem({
     required this.index,
     required this.icon,
     required this.activeIcon,
     required this.label,
+    this.iconBuilder,
   });
 }
 
@@ -48,6 +51,7 @@ const _navItems = [
     icon: Icons.home_outlined,
     activeIcon: Icons.home_rounded,
     label: 'Home',
+    iconBuilder: buildHomeNavigationIcon,
   ),
   _NavItem(
     index: 1,
@@ -388,8 +392,14 @@ class _AwesomeBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.of(context).padding.bottom),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        16 + MediaQuery.of(context).padding.bottom,
+      ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(32),
         child: BackdropFilter(
@@ -397,18 +407,21 @@ class _AwesomeBottomBar extends StatelessWidget {
           child: Container(
             height: 72,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.92),
+              color: colors.surface.withValues(alpha: .92),
               borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: _kGreen.withOpacity(0.12), width: 1.5),
+              border: Border.all(
+                color: colors.primary.withValues(alpha: .12),
+                width: 1.5,
+              ),
               boxShadow: [
                 BoxShadow(
-                  color: _kGreen.withOpacity(0.12),
+                  color: colors.primary.withValues(alpha: .12),
                   blurRadius: 24,
                   offset: const Offset(0, -4),
                   spreadRadius: 2,
                 ),
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.06),
+                  color: colors.shadow.withValues(alpha: .06),
                   blurRadius: 16,
                   offset: const Offset(0, 8),
                 ),
@@ -509,6 +522,8 @@ class _NavTileState extends State<_NavTile>
   @override
   Widget build(BuildContext context) {
     final isSelected = widget.isSelected;
+    final colors = Theme.of(context).colorScheme;
+    final iconColor = isSelected ? colors.primary : colors.onSurfaceVariant;
 
     return Expanded(
       child: GestureDetector(
@@ -533,18 +548,21 @@ class _NavTileState extends State<_NavTile>
                     ),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? _kGreen.withOpacity(0.12)
+                          ? colors.primary.withValues(alpha: .12)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 200),
-                      child: Icon(
-                        isSelected ? widget.item.activeIcon : widget.item.icon,
-                        key: ValueKey(isSelected),
-                        size: 22,
-                        color: isSelected ? _kGreen : Colors.grey.shade400,
-                      ),
+                      child: widget.item.iconBuilder?.call(isSelected, iconColor)
+                          ?? Icon(
+                              isSelected
+                                  ? widget.item.activeIcon
+                                  : widget.item.icon,
+                              key: ValueKey(isSelected),
+                              size: navigationIconSize,
+                              color: iconColor,
+                            ),
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -556,7 +574,7 @@ class _NavTileState extends State<_NavTile>
                       fontWeight: isSelected
                           ? FontWeight.w700
                           : FontWeight.w500,
-                      color: isSelected ? _kGreen : Colors.grey.shade400,
+                      color: iconColor,
                     ),
                     child: Text(widget.item.label),
                   ),

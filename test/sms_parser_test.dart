@@ -26,6 +26,19 @@ void main() {
       expect(parsed.vendorName.toLowerCase().contains('swiggy'), isTrue);
     });
 
+    test('NIMF SIP expiry and renewal reminder is ignored', () {
+      const sms = 'Your SIP under Folio 477365046526 in NIMF Growth Mid Cap Fund for Rs.1300.00 expires on 24/11/2026. click https://gi9.in/NIMFND/Pppg7J to renew. NIMF';
+      expect(SmsParserService.parseSms(sms), isNull);
+    });
+
+    test('Paid SIP with a renewal reminder remains an investment', () {
+      const sms = 'Rs.1300.00 was debited towards your SIP. Your SIP expires on 24/11/2026. Click to renew.';
+      final parsed = SmsParserService.parseSms(sms)!;
+      expect(parsed.amount, 1300);
+      expect(parsed.isExpense, isTrue);
+      expect(PendingSmsNotifier.getSmartCategory(parsed, kDefaultCategories).id, 'investments');
+    });
+
     test('Investment / SIP debit SMS', () {
       const sms = 'SIP of Rs 2,500.00 for Groww Mutual Fund processed on 25-09-2024. Ref: 9876543210.';
       final parsed = SmsParserService.parseSms(sms, sender: 'AD-GROWW');

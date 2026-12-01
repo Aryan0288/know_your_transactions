@@ -1,3 +1,4 @@
+import 'package:know_your_expenses/features/transaction/view/widgets/category_icon.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -1159,7 +1160,13 @@ class _TransactionTileState extends State<_TransactionTile>
                   color: t.color.withOpacity(0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(t.icon, color: t.color, size: 20),
+                child: CategoryIcon(
+                  categoryId: t.categoryId,
+                  iconKey: t.iconKey,
+                  fallback: t.icon,
+                  color: t.color,
+                  size: 28,
+                ),
               ),
               const SizedBox(width: 12),
 

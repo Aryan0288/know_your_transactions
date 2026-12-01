@@ -1,3 +1,4 @@
+import 'package:know_your_expenses/features/transaction/view/widgets/category_icon.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -62,6 +63,7 @@ class _WidgetAutoFillLedgerSheetState extends ConsumerState<WidgetAutoFillLedger
           targetGroupId: selectedGroupId,
           categoryId: category.id,
           categoryName: category.name,
+          iconKey: category.iconKey,
           iconCodePoint: category.iconCodePoint,
           colorValue: category.colorValue,
           description: _descriptionController.text.trim().isEmpty
@@ -264,10 +266,12 @@ class _WidgetAutoFillLedgerSheetState extends ConsumerState<WidgetAutoFillLedger
                     padding: const EdgeInsets.only(right: 8.0),
                     child: ChoiceChip(
                       selected: isSelected,
-                      avatar: Icon(
-                        cat.icon,
-                        size: 16,
+                      avatar: CategoryIcon(
+                        categoryId: cat.id,
+                        iconKey: cat.iconKey,
+                        fallback: cat.icon,
                         color: isSelected ? Colors.white : Color(cat.colorValue),
+                        size: 20,
                       ),
                       label: Text(
                         cat.name,

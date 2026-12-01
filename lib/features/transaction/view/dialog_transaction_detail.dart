@@ -1,3 +1,4 @@
+import 'package:know_your_expenses/features/transaction/view/widgets/category_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +18,7 @@ class TransactionDetailDialog extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final transaction = resolveTransactionCategory(this.transaction, ref.watch(allCategoryDefinitionsProvider));
     bool isExpense = transaction.isExpense;
     // Override for wages group recipients
     if (transaction.groupId != null) {
@@ -112,10 +114,12 @@ class TransactionDetailDialog extends ConsumerWidget {
                                 color: transaction.color.withOpacity(0.12),
                                 shape: BoxShape.circle,
                               ),
-                              child: Icon(
-                                transaction.icon,
+                              child: CategoryIcon(
+                                categoryId: transaction.categoryId,
+                                iconKey: transaction.iconKey,
+                                fallback: transaction.icon,
                                 color: transaction.color,
-                                size: 34,
+                                size: 42,
                               ),
                             ),
                             const SizedBox(height: 12),

@@ -14,31 +14,30 @@ import 'package:know_your_expenses/features/home/view_model/view_model_group.dar
 import 'package:know_your_expenses/features/auto_sms/service/auto_sms_service.dart';
 import 'package:know_your_expenses/features/auto_sms/service/sms_parser_service.dart';
 import 'package:know_your_expenses/features/auto_sms/view_model/auto_sms_provider.dart';
+import '../service/category_usage_service.dart';
 
 
+
+class _CategoryRevisionChanged implements Exception {}
 
 final transactionViewModelProvider =
     StateNotifierProvider<TransactionViewModel, AsyncValue<void>>((ref) {
       return TransactionViewModel(ref);
     });
 
-enum StatisticsPeriod { all, day, week, month, year }
-
-enum StatisticsType { expense, income }
-
-final selectedPeriodProvider = StateProvider<StatisticsPeriod>(
-  (ref) => StatisticsPeriod.all,
-);
-final statisticsTypeProvider = StateProvider<StatisticsType>(
-  (ref) => StatisticsType.expense,
-);
-final touchedIndexProvider = StateProvider<int>((ref) => -1);
-
 final showShakeOnboardingProvider = StateProvider<bool>((ref) => true);
 
 final userGroupIdProvider = Provider<String?>((ref) {
   final userData = ref.watch(userDataProvider).value;
   return userData?['groupId'] as String?;
+});
+
+final categoryUsageProvider = FutureProvider.autoDispose.family<List<TransactionModel>, CategoryModel>((ref, category) {
+  final user = ref.watch(authStateProvider).value;
+  if (user == null) throw CategoryUpdateException('Sign in to view category transactions.');
+  ref.watch(transactionsStreamProvider);
+  return CategoryUsageService(FirebaseFirestore.instance, user.uid,
+      kDefaultCategories.map((category) => category.id).toSet()).transactions(category);
 });
 
 final personalCategoriesStreamProvider = StreamProvider<List<CategoryModel>>((ref) {
@@ -62,7 +61,13 @@ final personalCategoriesStreamProvider = StreamProvider<List<CategoryModel>>((re
 final groupCategoriesStreamProvider = StreamProvider<List<CategoryModel>>((ref) {
   final groupId = ref.watch(userGroupIdProvider);
   if (groupId == null) return Stream.value([]);
+  return ref.watch(categoriesForGroupProvider(groupId)).when(
+    data: Stream.value, error: (error, stack) => Stream.error(error, stack),
+    loading: () => const Stream.empty(),
+  );
+});
 
+final categoriesForGroupProvider = StreamProvider.family<List<CategoryModel>, String>((ref, groupId) {
   final firestore = FirebaseFirestore.instance;
 
   return firestore
@@ -72,9 +77,24 @@ final groupCategoriesStreamProvider = StreamProvider<List<CategoryModel>>((ref) 
       .snapshots()
       .map((snapshot) {
         return snapshot.docs
-            .map((doc) => CategoryModel.fromMap(doc.data(), doc.id))
+            .map((doc) => CategoryModel.fromMap(doc.data(), doc.id, groupId: groupId))
             .toList();
       });
+});
+
+final allCategoryDefinitionsProvider = Provider<List<CategoryModel>>((ref) {
+  final personal = ref.watch(personalCategoriesStreamProvider).value ?? [];
+  final groups = ref.watch(userGroupsStreamProvider).value ?? [];
+  final selected = ref.watch(groupCategoriesStreamProvider).value ?? [];
+  final definitions = [
+    ...personal,
+    ...selected,
+    for (final group in groups)
+      ...(ref.watch(categoriesForGroupProvider(group.id)).value ?? <CategoryModel>[]),
+  ];
+  return {
+    for (final category in definitions) (category.groupId, category.id): category,
+  }.values.toList();
 });
 
 final kDefaultCategories = [
@@ -101,6 +121,12 @@ final kDefaultCategories = [
     name: 'Shopping',
     iconCodePoint: Icons.shopping_bag_rounded.codePoint,
     colorValue: const Color(0xFFE91E63).toARGB32(),
+  ),
+  CategoryModel(
+    id: 'electronics',
+    name: 'Electronics & Accessories',
+    iconCodePoint: Icons.devices_rounded.codePoint,
+    colorValue: const Color(0xFF1976D2).toARGB32(),
   ),
   CategoryModel(
     id: 'transport',
@@ -220,14 +246,14 @@ final categoriesProvider = StreamProvider<List<CategoryModel>>((ref) {
   );
 
   // Merge lists, avoiding duplicates by name
-  final allCategories = [...defaultCategories];
+  final allCategories = defaultCategories.where((category) => category.id != 'other').toList();
   
   // Add personal categories
   for (var userCat in personalCategories) {
     if (!allCategories.any(
-          (element) => element.name.toLowerCase() == userCat.name.toLowerCase(),
+          (element) => normalizedCategoryName(element.name) == normalizedCategoryName(userCat.name),
         ) &&
-        userCat.name.toLowerCase() != 'other') {
+        normalizedCategoryName(userCat.name) != 'other') {
       allCategories.add(userCat);
     }
   }
@@ -235,9 +261,9 @@ final categoriesProvider = StreamProvider<List<CategoryModel>>((ref) {
   // Add group categories
   for (var groupCat in groupCategories) {
     if (!allCategories.any(
-          (element) => element.name.toLowerCase() == groupCat.name.toLowerCase(),
+          (element) => normalizedCategoryName(element.name) == normalizedCategoryName(groupCat.name),
         ) &&
-        groupCat.name.toLowerCase() != 'other') {
+        normalizedCategoryName(groupCat.name) != 'other') {
       allCategories.add(groupCat);
     }
   }
@@ -415,6 +441,8 @@ void _runAutoHeal(List<TransactionModel> transactions, String userId, List<Categ
         description: tx.description,
         categoryId: (updateData['categoryId'] as String?) ?? tx.categoryId,
         categoryName: (updateData['categoryName'] as String?) ?? tx.categoryName,
+        iconKey: tx.iconKey,
+        categoryGroupId: tx.categoryGroupId,
         iconCodePoint: (updateData['iconCodePoint'] as int?) ?? tx.iconCodePoint,
         colorValue: (updateData['colorValue'] as int?) ?? tx.colorValue,
         date: tx.date,
@@ -564,7 +592,7 @@ void _runAutoHeal(List<TransactionModel> transactions, String userId, List<Categ
   }
 }
 
-final personalTransactionsStreamProvider = StreamProvider<List<TransactionModel>>((ref) {
+final rawPersonalTransactionsStreamProvider = StreamProvider<List<TransactionModel>>((ref) {
   final user = ref.watch(authStateProvider).value;
   if (user == null) return Stream.value([]);
 
@@ -582,6 +610,15 @@ final personalTransactionsStreamProvider = StreamProvider<List<TransactionModel>
         _queueAutoHeal(list, user.uid, categories);
         return list;
       });
+});
+
+final personalTransactionsStreamProvider = StreamProvider<List<TransactionModel>>((ref) {
+  final definitions = ref.watch(allCategoryDefinitionsProvider);
+  return ref.watch(rawPersonalTransactionsStreamProvider).when(
+    data: (list) => Stream.value(list.map((tx) => resolveTransactionCategory(tx, definitions)).toList()),
+    error: (error, stack) => Stream.error(error, stack),
+    loading: () => const Stream.empty(),
+  );
 });
 
 final groupTransactionsStreamProvider = StreamProvider<List<TransactionModel>>((ref) {
@@ -766,58 +803,6 @@ final homeFilteredTransactionStatsProvider = Provider<TransactionStats>((ref) {
     totalIncome: totalIncome,
     totalExpense: totalExpense,
   );
-});
-
-final rotationOffsetProvider = StateProvider<double>((ref) => 0);
-
-final selectedStatsGroupIdFilterProvider = StateProvider<String>((ref) => 'all');
-
-final filteredTransactionsProvider = Provider<List<TransactionModel>>((ref) {
-  final transactions = ref.watch(transactionsStreamProvider).value ?? [];
-  final period = ref.watch(selectedPeriodProvider);
-  final filter = ref.watch(selectedStatsGroupIdFilterProvider);
-  final now = DateTime.now();
-
-  List<TransactionModel> groupFiltered;
-  if (filter == 'all') {
-    groupFiltered = transactions;
-  } else if (filter == 'personal') {
-    groupFiltered = transactions.where((t) => !t.isShared || t.groupId == null).toList();
-  } else {
-    groupFiltered = transactions.where((t) => t.isShared && t.groupId == filter).toList();
-  }
-
-  return groupFiltered.where((t) {
-    if (period == StatisticsPeriod.all) {
-      // All time
-      return true;
-    } else if (period == StatisticsPeriod.day) {
-      // Today (from midnight)
-      final todayMidnight = DateTime(now.year, now.month, now.day);
-      return t.date.isAfter(todayMidnight);
-    } else if (period == StatisticsPeriod.week) {
-      // Last 7 days
-      return t.date.isAfter(now.subtract(const Duration(days: 7)));
-    } else if (period == StatisticsPeriod.month) {
-      // Last 30 days
-      return t.date.isAfter(now.subtract(const Duration(days: 30)));
-    } else {
-      // Current Calendar Year
-      return t.date.year == now.year;
-    }
-  }).toList();
-});
-
-final topSpendingProvider = Provider<List<TransactionModel>>((ref) {
-  final transactions = ref.watch(filteredTransactionsProvider);
-  final type = ref.watch(statisticsTypeProvider);
-  final isExpense = type == StatisticsType.expense;
-  final filtered = transactions
-      .where((t) => t.isExpense == isExpense && t.categoryId != 'self_transfer')
-      .toList();
-
-  filtered.sort((a, b) => b.amount.compareTo(a.amount));
-  return filtered;
 });
 
 class FinancialInsight {
@@ -1064,6 +1049,15 @@ class TransactionViewModel extends StateNotifier<AsyncValue<void>> {
   TransactionViewModel(this.ref) : super(const AsyncValue.data(null));
 
   FirebaseFirestore get _firestore => FirebaseFirestore.instance;
+  CategoryUsageService _categoryUsage(String uid) => CategoryUsageService(
+      _firestore, uid, kDefaultCategories.map((category) => category.id).toSet());
+
+  Future<void> deleteCategory(CategoryModel category) async {
+    final user = ref.read(firebaseAuthProvider).currentUser;
+    if (user == null) throw CategoryUpdateException('Sign in to delete categories.');
+    await _categoryUsage(user.uid).deleteUnused(category);
+    ref.invalidate(categoryUsageProvider(category));
+  }
 
   Future<void> _logGroupAction(String groupId, String action, String details, {String? targetUserId}) async {
     final user = ref.read(firebaseAuthProvider).currentUser;
@@ -1349,6 +1343,8 @@ class TransactionViewModel extends StateNotifier<AsyncValue<void>> {
         description: description,
         categoryId: category.id,
         categoryName: category.name,
+        iconKey: category.iconKey,
+        categoryGroupId: category.groupId ?? '',
         iconCodePoint: category.iconCodePoint,
         colorValue: category.colorValue,
         date: date ?? DateTime.now(),
@@ -1379,11 +1375,9 @@ class TransactionViewModel extends StateNotifier<AsyncValue<void>> {
           }
         }
 
-        await _firestore
-            .collection('groups')
-            .doc(groupId)
-            .collection('transactions')
-            .add(map);
+        await _categoryUsage(user.uid).writeTransaction(
+            _firestore.collection('groups').doc(groupId).collection('transactions').doc(),
+            map, category);
             
         await _logGroupAction(
           groupId,
@@ -1392,11 +1386,9 @@ class TransactionViewModel extends StateNotifier<AsyncValue<void>> {
           targetUserId: wagesTargetUserId ?? (overrideUserId ?? user.uid),
         );
       } else {
-        await _firestore
-            .collection('users')
-            .doc(user.uid)
-            .collection('transactions')
-            .add(map);
+        await _categoryUsage(user.uid).writeTransaction(
+            _firestore.collection('users').doc(user.uid).collection('transactions').doc(),
+            map, category);
       }
 
       if (!silentNotification) {
@@ -1423,7 +1415,7 @@ class TransactionViewModel extends StateNotifier<AsyncValue<void>> {
 
     state = const AsyncValue.loading();
     try {
-      final batch = _firestore.batch();
+      final writes = <(DocumentReference<Map<String, dynamic>>, Map<String, dynamic>)>[];
       final userTxCol = _firestore.collection('users').doc(user.uid).collection('transactions');
       int committedCount = 0;
 
@@ -1453,12 +1445,12 @@ class TransactionViewModel extends StateNotifier<AsyncValue<void>> {
         final docRef = userTxCol.doc();
         final map = tx.toMap();
         map['createdAt'] = FieldValue.serverTimestamp();
-        batch.set(docRef, map);
+        writes.add((docRef, map));
         committedCount++;
       }
 
       if (committedCount > 0) {
-        await batch.commit();
+        await _categoryUsage(user.uid).writeBatch(writes);
       }
       state = const AsyncValue.data(null);
       return committedCount;
@@ -1494,6 +1486,8 @@ class TransactionViewModel extends StateNotifier<AsyncValue<void>> {
         description: description,
         categoryId: category.id,
         categoryName: category.name,
+        iconKey: category.iconKey,
+        categoryGroupId: category.groupId ?? '',
         iconCodePoint: category.iconCodePoint,
         colorValue: category.colorValue,
         date: date ?? originalTransaction.date,
@@ -1521,12 +1515,9 @@ class TransactionViewModel extends StateNotifier<AsyncValue<void>> {
           }
         }
 
-        await _firestore
-            .collection('groups')
-            .doc(groupId)
-            .collection('transactions')
-            .doc(originalTransaction.id)
-            .update(updated.toMap());
+        await _categoryUsage(user.uid).writeTransaction(
+            _firestore.collection('groups').doc(groupId).collection('transactions').doc(originalTransaction.id),
+            updated.toMap(), category, update: true);
             
         final logDetails = <String>[];
         if (originalTransaction.amount != amount) {
@@ -1555,12 +1546,9 @@ class TransactionViewModel extends StateNotifier<AsyncValue<void>> {
           targetUserId: wagesTargetUserId ?? (originalTransaction.splitWith?.firstOrNull ?? originalTransaction.userId),
         );
       } else {
-        await _firestore
-            .collection('users')
-            .doc(user.uid)
-            .collection('transactions')
-            .doc(originalTransaction.id)
-            .update(updated.toMap());
+        await _categoryUsage(user.uid).writeTransaction(
+            _firestore.collection('users').doc(user.uid).collection('transactions').doc(originalTransaction.id),
+            updated.toMap(), category, update: true);
       }
 
       state = const AsyncValue.data(null);
@@ -1669,41 +1657,101 @@ class TransactionViewModel extends StateNotifier<AsyncValue<void>> {
   }
   // ...
 
-  Future<bool> addCategory({
+  Future<CategoryModel?> addCategory({
     required String name,
     required IconData icon,
     required Color color,
+    required String iconKey,
+  }) => _saveCategory(
+    name: name, icon: icon, color: color, iconKey: iconKey,
+    groupId: ref.read(userGroupIdProvider),
+  );
+
+  Future<CategoryModel?> updateCategory({
+    required CategoryModel category,
+    required String name,
+    required String iconKey,
+  }) => _saveCategory(
+    original: category, groupId: category.groupId,
+    name: name, icon: category.icon, color: category.color, iconKey: iconKey,
+  );
+
+  Future<CategoryModel?> _saveCategory({
+    CategoryModel? original,
+    String? groupId,
+    required String name,
+    required IconData icon,
+    required Color color,
+    required String iconKey,
   }) async {
     final user = ref.read(firebaseAuthProvider).currentUser;
-    if (user == null) return false;
-    final groupId = ref.read(userGroupIdProvider);
-
-    try {
-      final category = CategoryModel(
-        id: '',
-        name: name,
-        iconCodePoint: icon.codePoint,
-        colorValue: color.value,
-      );
-
-      if (groupId != null) {
-        await _firestore
-            .collection('groups')
-            .doc(groupId)
-            .collection('categories')
-            .add(category.toMap());
-      } else {
-        await _firestore
-            .collection('users')
-            .doc(user.uid)
-            .collection('categories')
-            .add(category.toMap());
-      }
-
-      return true;
-    } catch (e) {
-      return false;
+    if (user == null) return null;
+    if (original != null && kDefaultCategories.any((category) => category.id == original.id)) {
+      throw CategoryUpdateException('Default categories are fixed.');
     }
+    final normalized = normalizedCategoryName(name);
+    if (normalized.isEmpty) return null;
+    final visible = ref.read(categoriesProvider).value ?? kDefaultCategories;
+    if (visible.any((category) =>
+        (category.id != original?.id || category.groupId != groupId) &&
+        normalizedCategoryName(category.name) == normalized)) {
+      throw StateError('Category already exists');
+    }
+    final owner = groupId == null
+        ? _firestore.collection('users').doc(user.uid)
+        : _firestore.collection('groups').doc(groupId);
+    final collection = owner.collection('categories');
+    // Keep category IDs stable after rename, including categories from old builds.
+    final document = original == null ? collection.doc() : collection.doc(original.id);
+
+    for (var attempt = 0; attempt < 4; attempt++) {
+      try {
+        final before = await owner.get(const GetOptions(source: Source.server));
+        final revision = (before.data()?['categoryRevision'] as num?)?.toInt() ?? 0;
+        final existing = await collection.get(const GetOptions(source: Source.server));
+        if (existing.docs.any((doc) => doc.id != original?.id &&
+            normalizedCategoryName(doc.data()['name'] as String? ?? '') == normalized)) {
+          throw StateError('Category already exists');
+        }
+        final category = CategoryModel(
+          id: document.id,
+          name: name.trim().replaceAll(RegExp(r'\s+'), ' '),
+          iconCodePoint: icon.codePoint, colorValue: color.toARGB32(),
+          iconKey: iconKey, groupId: groupId,
+        );
+        await _firestore.runTransaction((transaction) async {
+          final currentOwner = await transaction.get(owner);
+          final data = currentOwner.data() ?? {};
+          if (original != null && groupId != null && data['adminId'] != user.uid &&
+              !(List<String>.from(data['admins'] ?? []).contains(user.uid))) {
+            throw CategoryUpdateException('Only group admins can edit group categories.');
+          }
+          if (((data['categoryRevision'] as num?)?.toInt() ?? 0) != revision) {
+            throw _CategoryRevisionChanged();
+          }
+          final current = await transaction.get(document);
+          if (original != null && !current.exists) {
+            throw CategoryUpdateException('This category is no longer available.');
+          }
+          transaction.set(document, {
+            ...category.toMap(),
+            if (original == null) 'usageTracked': true,
+          }, SetOptions(merge: true));
+          // Serialise name checks across concurrent creates and renames.
+          transaction.set(owner, {'categoryRevision': revision + 1}, SetOptions(merge: true));
+        });
+        return category;
+      } on _CategoryRevisionChanged {
+        continue;
+      } on StateError {
+        rethrow;
+      } on CategoryUpdateException {
+        rethrow;
+      } catch (_) {
+        return null;
+      }
+    }
+    throw CategoryUpdateException('Categories changed while saving. Please try again.');
   }
 
   Future<bool> updateProfileImage() async {

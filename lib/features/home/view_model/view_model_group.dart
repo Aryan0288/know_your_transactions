@@ -198,6 +198,7 @@ final groupSentPendingInvitationsProvider = StreamProvider.family<List<Map<Strin
 
 final groupTransactionsStreamByIdProvider = StreamProvider.family<List<TransactionModel>, String>((ref, groupId) {
   if (groupId.isEmpty) return Stream.value([]);
+  final definitions = ref.watch(allCategoryDefinitionsProvider);
   
   final currentUserId = ref.watch(firebaseAuthProvider).currentUser?.uid;
   final groupAsync = ref.watch(groupByIdStreamProvider(groupId));
@@ -226,7 +227,7 @@ final groupTransactionsStreamByIdProvider = StreamProvider.family<List<Transacti
               if (data['groupId'] == null) {
                 data['groupId'] = groupId;
               }
-              return TransactionModel.fromMap(data, doc.id);
+              return resolveTransactionCategory(TransactionModel.fromMap(data, doc.id), definitions);
             })
             .where((tx) {
               if (groupType == 'wages') {
@@ -334,6 +335,7 @@ final groupSplitBalancesProvider = Provider.family<List<SplitBalance>, String>((
 });
 
 final allGroupsTransactionsProvider = StreamProvider<List<TransactionModel>>((ref) {
+  final definitions = ref.watch(allCategoryDefinitionsProvider);
   final groups = ref.watch(userGroupsStreamProvider).value ?? [];
   final currentUserId = ref.watch(firebaseAuthProvider).currentUser?.uid;
   if (groups.isEmpty || currentUserId == null) return Stream.value([]);
@@ -369,7 +371,7 @@ final allGroupsTransactionsProvider = StreamProvider<List<TransactionModel>>((re
                 if (data['groupId'] == null) {
                   data['groupId'] = group.id;
                 }
-                return TransactionModel.fromMap(data, doc.id);
+                return resolveTransactionCategory(TransactionModel.fromMap(data, doc.id), definitions);
               })
               .toList();
         })

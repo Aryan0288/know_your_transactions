@@ -1,17 +1,58 @@
 import 'package:flutter/material.dart';
 import 'package:know_your_expenses/features/auto_sms/model/model_pending_sms.dart';
 
+String normalizedCategoryName(String name) =>
+    name.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+class CategoryUpdateException implements Exception {
+  final String message;
+  CategoryUpdateException(this.message);
+}
+
+TransactionModel resolveTransactionCategory(
+  TransactionModel transaction,
+  List<CategoryModel> definitions,
+) {
+  final matches = definitions
+      .where((category) => category.id == transaction.categoryId)
+      .toList();
+  final scope = transaction.categoryGroupId == ''
+      ? null
+      : transaction.categoryGroupId ?? transaction.groupId;
+  final scoped = matches
+      .where((category) => category.groupId == scope)
+      .toList();
+  final category =
+      scoped.firstOrNull ??
+      (transaction.categoryGroupId == null && matches.length == 1
+          ? matches.single
+          : null);
+  if (category == null) return transaction;
+  return TransactionModel.fromMap({
+    ...transaction.toMap(),
+    'categoryName': category.name,
+    'iconCodePoint': category.iconCodePoint,
+    'colorValue': category.colorValue,
+    'iconKey': category.iconKey,
+    'categoryGroupId': category.groupId ?? '',
+  }, transaction.id);
+}
+
 class CategoryModel {
   final String id;
   final String name;
   final int iconCodePoint;
   final int colorValue;
+  final String? iconKey;
+  final String? groupId;
 
   CategoryModel({
     required this.id,
     required this.name,
     required this.iconCodePoint,
     required this.colorValue,
+    this.iconKey,
+    this.groupId,
   });
 
   Map<String, dynamic> toMap() {
@@ -20,15 +61,23 @@ class CategoryModel {
       'name': name,
       'iconCodePoint': iconCodePoint,
       'colorValue': colorValue,
+      if (iconKey != null) 'iconKey': iconKey,
+      if (groupId != null) 'groupId': groupId,
     };
   }
 
-  factory CategoryModel.fromMap(Map<String, dynamic> map, String id) {
+  factory CategoryModel.fromMap(
+    Map<String, dynamic> map,
+    String id, {
+    String? groupId,
+  }) {
     return CategoryModel(
       id: id,
       name: map['name'] ?? '',
       iconCodePoint: map['iconCodePoint'] ?? Icons.category.codePoint,
       colorValue: map['colorValue'] ?? Colors.grey.value,
+      iconKey: map['iconKey'] as String?,
+      groupId: groupId,
     );
   }
 
@@ -57,6 +106,8 @@ class TransactionModel {
   final String? bankAccount;
   final String? refNumber;
   final String? rawSmsBody;
+  final String? iconKey;
+  final String? categoryGroupId;
 
   TransactionModel({
     required this.id,
@@ -79,6 +130,8 @@ class TransactionModel {
     this.bankAccount,
     this.refNumber,
     this.rawSmsBody,
+    this.iconKey,
+    this.categoryGroupId,
   });
 
   Map<String, dynamic> toMap() {
@@ -89,6 +142,8 @@ class TransactionModel {
       'categoryName': categoryName,
       'iconCodePoint': iconCodePoint,
       'colorValue': colorValue,
+      'iconKey': iconKey,
+      'categoryGroupId': categoryGroupId,
       'date': date.toIso8601String(),
       'userId': userId,
       'isExpense': isExpense,
@@ -114,11 +169,15 @@ class TransactionModel {
       categoryName: map['categoryName'] ?? '',
       iconCodePoint: map['iconCodePoint'] ?? Icons.shopping_bag.codePoint,
       colorValue: map['colorValue'] ?? Colors.grey.value,
+      iconKey: map['iconKey'] as String?,
+      categoryGroupId: map['categoryGroupId'] as String?,
       date: DateTime.parse(map['date'] ?? DateTime.now().toIso8601String()),
       userId: map['userId'] ?? '',
       isExpense: map['isExpense'] ?? true,
       isShared: map['isShared'] ?? false,
-      splitWith: map['splitWith'] != null ? List<String>.from(map['splitWith']) : null,
+      splitWith: map['splitWith'] != null
+          ? List<String>.from(map['splitWith'])
+          : null,
       splitAmounts: map['splitAmounts'] != null
           ? (map['splitAmounts'] as Map<String, dynamic>).map(
               (key, value) => MapEntry(key, (value as num).toDouble()),

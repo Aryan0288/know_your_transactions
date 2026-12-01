@@ -878,6 +878,8 @@ class PendingSmsNotifier extends StateNotifier<List<ModelPendingSms>> {
           description: displayTitle,
           categoryId: category.id,
           categoryName: category.name,
+          iconKey: category.iconKey,
+          categoryGroupId: category.groupId ?? '',
           iconCodePoint: category.iconCodePoint,
           colorValue: category.colorValue,
           date: parsedSms.date,
@@ -1151,6 +1153,8 @@ class PendingSmsNotifier extends StateNotifier<List<ModelPendingSms>> {
           description: displayTitle,
           categoryId: category.id,
           categoryName: category.name,
+          iconKey: category.iconKey,
+          categoryGroupId: category.groupId ?? '',
           iconCodePoint: category.iconCodePoint,
           colorValue: category.colorValue,
           date: parsedSms.date,
@@ -1657,6 +1661,7 @@ class PendingSmsNotifier extends StateNotifier<List<ModelPendingSms>> {
     required String? targetGroupId, // null for Personal
     required String categoryId,
     required String categoryName,
+    String? iconKey,
     required int iconCodePoint,
     required int colorValue,
     required String description,
@@ -1674,6 +1679,7 @@ class PendingSmsNotifier extends StateNotifier<List<ModelPendingSms>> {
       orElse: () => CategoryModel(
         id: categoryId,
         name: categoryName,
+        iconKey: iconKey,
         iconCodePoint: iconCodePoint,
         colorValue: colorValue,
       ),

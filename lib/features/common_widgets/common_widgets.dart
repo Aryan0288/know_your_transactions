@@ -22,6 +22,21 @@ Text commonTextCenterAlign({required String title, required TextStyle style}) {
 }
 
 /// Common TextStyle
+ThemeData financeTheme(ThemeData theme) =>
+    theme.copyWith(textTheme: GoogleFonts.manropeTextTheme(theme.textTheme));
+
+TextStyle financeTextStyle(
+  double size, {
+  FontWeight weight = FontWeight.w400,
+  Color color = const Color(0xFF1E2D2C),
+}) => GoogleFonts.manrope(
+  textStyle: textStyle_14_400_55555A,
+  fontSize: size,
+  fontWeight: weight,
+  color: color,
+  height: 1.35,
+);
+
 TextStyle get headingTextStyle => TextStyle(
   fontSize: 24,
   fontWeight: .w800,
@@ -122,6 +137,8 @@ Widget elevatedButton({
   Color? shadowColor,
   double? borderRadius,
   bool isLoading = false,
+  String? loadingLabel,
+  ButtonStyle? buttonStyle,
 }) => Container(
   width: double.infinity,
   height: 52,
@@ -140,14 +157,16 @@ Widget elevatedButton({
       : BoxDecoration(),
   child: ElevatedButton(
     key: const ValueKey('CupertinoBtn'),
-    style: ElevatedButton.styleFrom(
-      shadowColor: Color(0xFFBFC5FE),
-      elevation: 4,
-      backgroundColor: color ?? elevatedBtnBackGroundColor,
-      disabledBackgroundColor: disabledColor,
-      foregroundColor: elevatedBtnForGroundColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(24)),
+    style: (buttonStyle ?? const ButtonStyle()).merge(
+      ElevatedButton.styleFrom(
+        shadowColor: Color(0xFFBFC5FE),
+        elevation: 4,
+        backgroundColor: color ?? elevatedBtnBackGroundColor,
+        disabledBackgroundColor: disabledColor,
+        foregroundColor: elevatedBtnForGroundColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(24)),
+        ),
       ),
     ),
     onPressed: isLoading
@@ -159,14 +178,7 @@ Widget elevatedButton({
             onPressed?.call();
           },
     child: isLoading
-        ? const SizedBox(
-            height: 20,
-            width: 20,
-            child: CircularProgressIndicator(
-              color: Colors.white,
-              strokeWidth: 2,
-            ),
-          )
+        ? _buttonLoadingContent(loadingLabel)
         : Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -184,3 +196,20 @@ Widget elevatedButton({
           ),
   ),
 );
+
+Widget _buttonLoadingContent(String? label) {
+  const indicator = SizedBox(
+    height: 20,
+    width: 20,
+    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+  );
+  if (label == null) return indicator;
+  return Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      indicator,
+      const SizedBox(width: 10),
+      Flexible(child: Text(label)),
+    ],
+  );
+}

@@ -1,3 +1,4 @@
+import 'package:know_your_expenses/features/transaction/view/widgets/category_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1273,10 +1274,12 @@ SliverToBoxAdapter(
                                                     color: Color(t.colorValue).withOpacity(0.12),
                                                     shape: BoxShape.circle,
                                                   ),
-                                                  child: Icon(
-                                                    IconData(t.iconCodePoint, fontFamily: 'MaterialIcons'),
+                                                  child: CategoryIcon(
+                                                    categoryId: t.categoryId,
+                                                    iconKey: t.iconKey,
+                                                    fallback: t.icon,
                                                     color: Color(t.colorValue),
-                                                    size: 20,
+                                                    size: 28,
                                                   ),
                                                 ),
                                                  const SizedBox(width: 16),
